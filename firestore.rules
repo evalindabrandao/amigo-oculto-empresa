@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Organizadora = utilizador com sessão iniciada (crias só 1 no Authentication)
+    function admin() { return request.auth != null; }
+
+    // Lista de participantes: qualquer pessoa lê; só pode marcar "drawn" ou "taken" de false para true
+    match /people/{id} {
+      allow read: if true;
+      allow create, delete: if admin();
+      allow update: if admin()
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['drawn'])
+            && resource.data.drawn == false && request.resource.data.drawn == true)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['taken'])
+            && resource.data.taken == false && request.resource.data.taken == true);
+    }
+
+    // Resultados: qualquer pessoa pode criar o seu (uma só vez), mas só a organizadora os lê
+    match /results/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['from', 'to', 'toId']);
+      allow read, update, delete: if admin();
+    }
+  }
+}

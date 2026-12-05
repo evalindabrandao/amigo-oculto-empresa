@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amigo Oculto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Fraunces:opsz,wght@9..144,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view"><p class="empty">A carregar…</p></main>
+
+<dialog id="dlg">
+  <h2>Confirmar</h2>
+  <p id="dlgText"></p>
+  <div class="row">
+    <button class="btn ghost" id="no">Voltar</button>
+    <button class="btn" id="yes">Sim, sou eu</button>
+  </div>
+</dialog>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="config.js"></script>
+<script>
+document.title = APP_TITLE;
+const view = document.getElementById('view');
+const dlg = document.getElementById('dlg');
+const LS = 'amigo_oculto_resultado';
+const people = () => db.collection('people');
+let chosen = null;
+
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(t){
+  const el = document.createElement('div');
+  el.className = 'toast'; el.textContent = t;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+function message(title, text){
+  view.innerHTML = `<h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>`;
+}
+async function allPeople(){
+  const s = await people().orderBy('name').get();
+  return s.docs.map(d => ({id: d.id, ...d.data()}));
+}
+
+async function init(){
+  try{
+    // se este aparelho já viu o resultado, mostra-o outra vez
+    const saved = JSON.parse(localStorage.getItem(LS) || 'null');
+    if(saved){
+      const me = await people().doc(saved.id).get();
+      if(me.exists && me.data().drawn) return showResult(saved.to);
+      localStorage.removeItem(LS); // a organizadora repôs este nome
+    }
+  }catch(e){}
+  pickName();
+}
+
+async function pickName(){
+  let list;
+  try{ list = await allPeople(); }
+  catch(e){ return message('Não foi possível carregar', 'Verifica a tua ligação à internet e tenta de novo.'); }
+  const free = list.filter(p => !p.drawn);
+  if(!list.length) return message('Ainda não está pronto', 'A organizadora ainda não criou a lista.');
+  if(!free.length) return message('Sorteio concluído', 'Todos já fizeram o sorteio.');
+  view.innerHTML = `
+    <h1>${esc(APP_TITLE)}</h1>
+    <p class="lead">Quem és tu? Toca no teu nome para começar.</p>
+    <div class="grid" id="grid"></div>`;
+  const grid = document.getElementById('grid');
+  free.forEach(p => {
+    const b = document.createElement('button');
+    b.className = 'name'; b.textContent = p.name;
+    b.onclick = () => { chosen = p; document.getElementById('dlgText').textContent = `És mesmo ${p.name}?`; dlg.showModal(); };
+    grid.appendChild(b);
+  });
+}
+document.getElementById('no').onclick = () => dlg.close();
+document.getElementById('yes').onclick = () => { dlg.close(); showCards(); };
+
+async function showCards(){
+  let list;
+  try{ list = await allPeople(); }
+  catch(e){ return toast('Não foi possível carregar. Tenta de novo.'); }
+  const me = list.find(p => p.id === chosen.id);
+  if(!me || me.drawn) { toast('Este nome já fez o sorteio. Fala com a organizadora.'); return pickName(); }
+  const n = list.filter(p => !p.taken && p.id !== me.id).length;
+  view.innerHTML = `
+    <h1>Olá, ${esc(me.name)}</h1>
+    <p class="lead">Escolhe um cartão. Quando o abrires, descobres quem te calhou.</p>
+    <div class="cards" id="cards"></div>
+    <p class="note" id="note"></p>`;
+  const wrap = document.getElementById('cards');
+  for(let i = 0; i < n; i++){
+    const c = document.createElement('button');
+    c.className = 'card'; c.setAttribute('aria-label', 'Cartão ' + (i+1));
+    c.innerHTML = '<span class="face front">?</span><span class="face back"></span>';
+    c.onclick = () => draw(c, list.map(p => p.id));
+    wrap.appendChild(c);
+  }
+}
+
+async function draw(card, ids){
+  const all = document.querySelectorAll('.card');
+  all.forEach(c => c.disabled = true);
+  try{
+    const to = await db.runTransaction(async tx => {
+      const snaps = await Promise.all(ids.map(id => tx.get(people().doc(id))));
+      const ppl = snaps.map(s => ({id: s.id, ...s.data()}));
+      const me = ppl.find(p => p.id === chosen.id);
+      if(me.drawn) throw new Error('drawn');
+      const G = ppl.filter(p => !p.drawn && p.id !== me.id); // ainda por sortear (sem mim)
+      const R = ppl.filter(p => !p.taken);                    // ainda por sair
+      // nunca tirar a si próprio e nunca deixar o último sem ninguém
+      const ok = R.filter(t => {
+        if(t.id === me.id) return false;
+        const r2 = R.filter(p => p.id !== t.id);
+        return !(G.length === 1 && G[0].id === r2[0].id);
+      });
+      if(!ok.length) throw new Error('none');
+      const t = ok[Math.floor(Math.random() * ok.length)];
+      tx.update(people().doc(me.id), {drawn: true});
+      tx.update(people().doc(t.id), {taken: true});
+      tx.set(db.collection('results').doc(me.id), {from: me.name, to: t.name, toId: t.id});
+      return t.name;
+    });
+    try{ localStorage.setItem(LS, JSON.stringify({id: chosen.id, to})); }catch(e){}
+    card.querySelector('.back').textContent = to;
+    all.forEach(c => { if(c !== card) c.classList.add('faded'); });
+    card.classList.add('flipped');
+    document.getElementById('note').textContent = 'Guarda o segredo! 🤫';
+  }catch(e){
+    all.forEach(c => c.disabled = false);
+    if(e.message === 'drawn' || e.message === 'none'){
+      toast('Não foi possível sortear. Fala com a organizadora.');
+      setTimeout(pickName, 1200);
+    } else toast('Algo falhou. Tenta de novo.');
+  }
+}
+
+function showResult(to){
+  view.innerHTML = `
+    <div class="result">
+      <p>O teu amigo oculto é</p>
+      <div class="who">${esc(to)}</div>
+      <p>Guarda o segredo! 🤫</p>
+    </div>`;
+}
+
+init();
+</script>
+</body>
+</html>

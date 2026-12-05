@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Amigo Oculto · Organizadora</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Fraunces:opsz,wght@9..144,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view"><p class="empty">A carregar…</p></main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="config.js"></script>
+<script>
+const view = document.getElementById('view');
+const LINK = new URL('index.html', location.href).href;
+let unsubs = [];
+
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const slugify = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'p';
+function stop(){ unsubs.forEach(u => u()); unsubs = []; }
+
+auth.onAuthStateChanged(u => u ? panel() : login());
+
+function login(){
+  stop();
+  view.innerHTML = `
+    <h1>Organizadora</h1>
+    <p class="lead">Entra para ver os resultados.</p>
+    <input id="em" type="email" placeholder="Email" autocomplete="username">
+    <input id="pw" type="password" placeholder="Palavra-passe" autocomplete="current-password">
+    <button class="btn" id="go">Entrar</button>
+    <p class="empty" id="err"></p>`;
+  document.getElementById('go').onclick = async () => {
+    try{ await auth.signInWithEmailAndPassword(em.value, pw.value); }
+    catch(e){ document.getElementById('err').textContent = 'Email ou palavra-passe incorretos.'; }
+  };
+}
+
+function panel(){
+  stop();
+  view.innerHTML = '<p class="empty">A carregar…</p>';
+  let people = [], results = {};
+  const draw = () => {
+    if(!people.length) return setup();
+    const done = people.filter(p => p.drawn).length;
+    const wa = encodeURIComponent(`${APP_TITLE}: faz o teu sorteio aqui → ${LINK}`);
+    view.innerHTML = `
+      <h1>${APP_TITLE}</h1>
+      <p class="lead">${done} de ${people.length} já fizeram o sorteio.</p>
+      <div class="bar"><i style="width:${done/people.length*100}%"></i></div>
+      <h2 style="margin-top:28px">Link único para todos</h2>
+      <div class="link-box">
+        <input id="lk" readonly value="${LINK}">
+        <button class="btn ghost small" id="cp">Copiar</button>
+        <a class="btn small" style="text-decoration:none;display:flex;align-items:center" target="_blank" rel="noopener" href="https://wa.me/?text=${wa}">WhatsApp</a>
+      </div>
+      <div class="list" id="list"></div>
+      <p style="margin-top:28px"><button class="btn ghost small" id="out">Sair</button></p>`;
+    document.getElementById('cp').onclick = async e => {
+      await navigator.clipboard.writeText(LINK);
+      e.target.textContent = 'Copiado'; setTimeout(() => e.target.textContent = 'Copiar', 1500);
+    };
+    document.getElementById('out').onclick = () => auth.signOut();
+    const list = document.getElementById('list');
+    people.forEach(p => {
+      const r = results[p.id];
+      const el = document.createElement('div');
+      el.className = 'item' + (p.drawn ? ' done' : '');
+      el.innerHTML = `<div><b>${esc(p.name)}</b><small>${p.drawn ? 'Tirou: ' + esc(r ? r.to : '…') : 'Ainda não sorteou'}</small></div>`;
+      if(p.drawn){
+        const b = document.createElement('button');
+        b.className = 'btn ghost small'; b.textContent = 'Repor';
+        b.onclick = async () => {
+          if(!confirm(`Repor o sorteio de ${p.name}? Ela/ele poderá sortear outra vez.`)) return;
+          const batch = db.batch();
+          batch.update(db.collection('people').doc(p.id), {drawn:false});
+          if(r) batch.update(db.collection('people').doc(r.toId), {taken:false});
+          batch.delete(db.collection('results').doc(p.id));
+          await batch.commit();
+        };
+        el.appendChild(b);
+      }
+      list.appendChild(el);
+    });
+  };
+  const fail = () => { view.innerHTML = '<p class="empty">Sem permissão para ler os dados. Confirma as regras do Firestore.</p>'; };
+  unsubs.push(db.collection('people').orderBy('name').onSnapshot(s => { people = s.docs.map(d => ({id:d.id, ...d.data()})); draw(); }, fail));
+  unsubs.push(db.collection('results').onSnapshot(s => { results = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); draw(); }, fail));
+}
+
+function setup(){
+  view.innerHTML = `
+    <h1>Primeira vez aqui</h1>
+    <p class="lead">Vamos criar a lista com ${NAMES.length} participantes.</p>
+    <button class="btn" id="mk">Criar participantes</button>`;
+  document.getElementById('mk').onclick = async e => {
+    e.target.disabled = true;
+    const used = new Set(), batch = db.batch();
+    NAMES.forEach(name => {
+      let id = slugify(name), k = 2;
+      while(used.has(id)) id = slugify(name) + '-' + k++;
+      used.add(id);
+      batch.set(db.collection('people').doc(id), {name, drawn:false, taken:false});
+    });
+    await batch.commit();
+  };
+}
+</script>
+</body>
+</html>

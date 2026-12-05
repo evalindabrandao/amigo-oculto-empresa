@@ -1,0 +1,71 @@
+:root{
+  --bg:#F5F1EA; --card:#FBF9F5; --ink:#2F2B28; --muted:#8A827A;
+  --sage:#A9B8A6; --sage-d:#5F7762; --rose:#E6CFC7; --line:#E6DFD4;
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg)}
+body{font-family:'Figtree',system-ui,sans-serif;color:var(--ink);min-height:100vh;
+  display:flex;justify-content:center;padding:48px 20px;line-height:1.55}
+main{width:100%;max-width:560px}
+h1,h2{font-family:'Fraunces',Georgia,serif;font-weight:400;letter-spacing:-.01em}
+h1{font-size:2.3rem;line-height:1.15;margin-bottom:10px}
+h2{font-size:1.3rem;margin-bottom:6px}
+p.lead{color:var(--muted);margin-bottom:32px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.name{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:18px 14px;cursor:pointer;text-align:center;font-size:1.02rem;
+  transition:border-color .2s,background .2s}
+.name:hover{border-color:var(--sage);background:#F1F3EC}
+.name:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid var(--sage-d);outline-offset:2px}
+.btn{font:inherit;border:0;border-radius:12px;padding:12px 20px;cursor:pointer;
+  background:var(--sage-d);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.small{padding:7px 12px;font-size:.88rem}
+.btn:disabled{opacity:.5;cursor:default}
+.result{background:var(--card);border:1px solid var(--line);border-radius:20px;
+  padding:48px 24px;text-align:center;animation:rise .6s ease both}
+.result .who{font-family:'Fraunces',Georgia,serif;font-size:2.6rem;margin:14px 0 18px;
+  background:linear-gradient(transparent 62%,var(--rose) 62%);display:inline-block;padding:0 8px}
+.result p{color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:40px 0}
+dialog{border:1px solid var(--line);border-radius:18px;padding:28px;background:var(--card);
+  color:var(--ink);max-width:360px;width:calc(100% - 40px);margin:auto}
+dialog::backdrop{background:rgba(47,43,40,.35)}
+dialog p{margin:8px 0 22px;color:var(--muted)}
+dialog .row{display:flex;gap:10px;justify-content:flex-end}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);
+  color:#fff;padding:12px 18px;border-radius:12px;font-size:.92rem;max-width:90%}
+/* admin */
+.list{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+.item{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.item b{font-weight:600}
+.item small{display:block;color:var(--muted)}
+.item.done{background:#EEF1EA}
+.actions{display:flex;gap:8px}
+input{font:inherit;width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;
+  background:var(--card);margin-bottom:10px}
+.bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin:16px 0 4px}
+.bar i{display:block;height:100%;background:var(--sage);transition:width .4s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:380px){.grid{grid-template-columns:1fr}}
+
+/* cartões tapados */
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;perspective:900px}
+.card{position:relative;aspect-ratio:3/4;border:0;background:none;padding:0;cursor:pointer;
+  transform-style:preserve-3d;transition:transform .8s cubic-bezier(.2,.7,.2,1),opacity .4s}
+.card .face{position:absolute;inset:0;border-radius:16px;display:flex;align-items:center;
+  justify-content:center;backface-visibility:hidden;text-align:center;padding:8px}
+.card .front{background:var(--sage);color:#fff;font-family:'Fraunces',Georgia,serif;font-size:2rem;
+  border:1px solid var(--sage-d);transition:background .2s}
+.card:hover .front{background:#9AAB97}
+.card .back{background:var(--card);border:1px solid var(--rose);transform:rotateY(180deg);
+  font-family:'Fraunces',Georgia,serif;font-size:1.25rem;line-height:1.2}
+.card.flipped{transform:rotateY(180deg) scale(1.08);z-index:2}
+.card.faded{opacity:.25;pointer-events:none}
+.card:focus-visible{outline:2px solid var(--sage-d);outline-offset:3px;border-radius:16px}
+.note{text-align:center;color:var(--muted);margin-top:28px;min-height:1.5em}
+.link-box{display:flex;gap:8px;margin-top:8px}
+.link-box input{margin:0}
+@media (max-width:380px){.cards{grid-template-columns:repeat(2,1fr)}}
